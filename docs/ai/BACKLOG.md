@@ -13,31 +13,29 @@
 | **CAD-0.3** | Опции фигуры в сайдбаре; превью; чеклист «перед кроем»; пресет мерок в session                     | ✅                                                   |
 | **CAD-0.4** | `.env.example`, `prompts/`, логи LLM без PII, smoke                                                | ✅                                                   |
 
-**Критерий P0 (макет ±1–1.5 см):** ⏳ нужна офлайн-проверка на ткани — в бэклоге владельца.
-
-### Остаток P0
-
-- [x] Полный рукав втачной как отдельная деталь — `models/sleeve.py`, пресеты, футляр+рукав
-- [x] Сплайны проймы/горловины ЕМКО — `armscye.py` + обновлённый `sheath_dress.py`
-- [x] Push в origin dress-pattern + PR — [#4](https://github.com/lebedevlav3-code/dress-pattern/pull/4) merged 2026-08-11
+**Критерий P0 (макет ±1–1.5 см):** ⏳ бэклог владельца — канон [`docs/ai/ATELIER-CAD-OWNER-BACKLOG.md`](../../../docs/ai/ATELIER-CAD-OWNER-BACKLOG.md).
 
 ### Офлайн-приёмка P0 (владелец, не код)
 
-- [ ] Распечатать `smoke_sleeve_set_in_long` / `smoke_dress_sheath_with_sleeve` (test square 5×5)
-- [ ] Макет на ткани; контрольные мерки **±1–1.5 см**
-- [ ] Зафиксировать отклонения → правки формул агентом
+См. **OWN-0.1 … OWN-0.7** в owner-бэклоге. Кратко:
+
+- [ ] **OWN-0.1–0.3** вход + smoke футляр + test square 5×5
+- [ ] **OWN-0.4** макет юбки ±1.5 см + таблица Δ
+- [ ] **OWN-0.5** макет футляра ±1.5 см + таблица Δ
+- [ ] **OWN-0.6** контрольные мерки на бумаге
+- [ ] **OWN-0.7** CTA из `/account` с реальными мерками
 
 ## P1 — AI / MTM OpenRouter
 
-| ID         | Задача                                                 | Статус                            |
-| ---------- | ------------------------------------------------------ | --------------------------------- |
-| **AI-1.1** | OpenRouter client + PatternSpec; invalid → ошибка      | ✅ (ключ в локальном `.env`)      |
-| **AI-1.2** | Текст+мерки → spec → PDF. Юбка прямая/трапеция, футляр | ✅ юбка+футляр+рукав; ⏳ футболка |
-| **AI-1.3** | Vision 1–3 фото → editable PatternSpec                 | ⏳ бэклог                         |
-| **AI-1.4** | Консультант по узлам / карточки + «куратору»           | ⏳ бэклог (после контента)        |
-| **AI-1.5** | Автопроверки spec + квоты OpenRouter                   | ⏳ бэклог                         |
+| ID         | Задача                                               | Статус                                              |
+| ---------- | ---------------------------------------------------- | --------------------------------------------------- |
+| **AI-1.1** | OpenRouter client + PatternSpec; invalid → ошибка    | ✅ + UI ключа (live accept/reject)                  |
+| **AI-1.2** | Текст+мерки → spec → PDF. Юбка/футляр/рукав/футболка | ✅ `t_shirt` + smoke                                |
+| **AI-1.3** | Vision 1–3 фото → editable PatternSpec               | ✅ вкладка Vision + JSON-редактор                   |
+| **AI-1.4** | Консультант по узлам / карточки + «куратору»         | ✅ stub вкладка «Узлы»; полный контент после макета |
+| **AI-1.5** | Автопроверки spec + квоты OpenRouter                 | ✅ `spec_checks` + `OPENROUTER_DAILY_QUOTA`         |
 
-**Ключ:** лежит в gitignored `.env` (зеркало + локальный clone). Live smoke 2026-08-11: `configured=True`, ответ API **403 security policy** — проверить кабинет OpenRouter (кредиты / policy), не код.
+**Ключ:** сайдбар Streamlit. Live 403 policy — кабинет OpenRouter (не код).
 
 ## P2 — ЛК ученицы — бэклог
 
@@ -64,7 +62,9 @@ CLO/Lectra; своя соцсеть; «идеальная посадка без 
 
 ## Блокеры (нужно действие владельца)
 
-1. ~~Write access → dress-pattern~~ ✅ (#4 merged)
-2. Офлайн-валидация макета по критерию P0 (см. чеклист выше)
-3. OpenRouter: разобрать 403 security policy / кредиты (ключ уже в `.env`)
-4. Реальное ТЗ МК в Pattern Studio (`/admin/patterns/briefs`)
+Канон чеклиста: [`docs/ai/ATELIER-CAD-OWNER-BACKLOG.md`](../../../docs/ai/ATELIER-CAD-OWNER-BACKLOG.md).
+
+1. **OWN-P0** — офлайн-макеты юбка + футляр (±1.5 см) + таблицы Δ
+2. **OWN-OPS.1** — OpenRouter: кредиты / 403 policy
+3. **OWN-1.5** — реальное ТЗ МК в Pattern Studio (`/admin/patterns/briefs`)
+4. **OWN-1.2 / 1.4 / 1.1** — ease-таблица, приоритет блоков, контент узлов

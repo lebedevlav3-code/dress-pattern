@@ -66,8 +66,10 @@ def draft_sleeve_set_in(
     W, L = grid["W"], grid["L"]
     depth_g = L["G"]
 
+    o = fig.to_dict()
+    angle = 15.0 + (5.0 if o.get("shoulder") == "покатые" else -5.0 if o.get("shoulder") == "прямые" else 0.0)
     neck_w_b = (m_work.OG / 13) + 2.5
-    rad = np.radians(15.0)
+    rad = np.radians(angle)
     sh_back = (
         float(neck_w_b + m_work.ShP * np.cos(rad)),
         float(-(neck_w_b / 3) + m_work.ShP * np.sin(rad)),
@@ -87,36 +89,70 @@ def draft_sleeve_set_in(
         sh_front=sh_front,
     )
 
-    cap_h = max(10.0, depth_g * 0.38)
-    width = _sleeve_flat_width_cm(m_work, arm_total)
-    sleeve_len = _sleeve_length_cm(m_work, spec)
-    under_len = max(20.0, sleeve_len - cap_h)
-    cx = width / 2
+    # Целевая длина оката = длина проймы + посадка (5.5%, от 1.8 до 3.0 см)
+    cap_ease = min(3.0, max(1.8, arm_total * 0.055))
+    target_cap_len = arm_total + cap_ease
+
+    # Базовая ширина рукава (полная ширина детали в развороте)
+    if m_work.sleeve_w and m_work.sleeve_w >= 20:
+        width = float(m_work.sleeve_w)
+    else:
+        width = max(28.0, arm_total * 0.78)
 
     back_share = back_len / arm_total if arm_total > 0 else 0.5
     front_share = 1.0 - back_share
 
+    def _build_cap(h: float, w: float) -> tuple[list[tuple[float, float]], list[tuple[float, float]], float]:
+        cx_l = w / 2
+        b_cap = cubic_bezier(
+            (0.0, h),
+            (cx_l * 0.22, h * 0.58),
+            (cx_l * (0.35 + 0.25 * back_share), h * 0.12),
+            (cx_l, 0.0),
+            n=24,
+        )
+        f_cap = cubic_bezier(
+            (cx_l, 0.0),
+            (cx_l + (w - cx_l) * (0.35 + 0.20 * front_share), h * 0.12),
+            (cx_l + (w - cx_l) * 0.78, h * 0.58),
+            (w, h),
+            n=24,
+        )
+        return b_cap, f_cap, polyline_length(b_cap) + polyline_length(f_cap[1:])
+
+    # Бинарный поиск высоты оката (11..20 см) для точного совпадения длины оката с проймой + посадкой
+    lo_h, hi_h = 11.0, 20.0
+    cap_h = max(12.5, depth_g * 0.62)
+    for _ in range(22):
+        mid_h = (lo_h + hi_h) / 2
+        _, _, cur_len = _build_cap(mid_h, width)
+        if cur_len < target_cap_len:
+            lo_h = mid_h
+        else:
+            hi_h = mid_h
+        cap_h = mid_h
+
+    back_cap, front_cap, cap_len = _build_cap(cap_h, width)
+    # Если при максимальной высоте оката длины всё ещё не хватило — плавно расширяем ширину рукава
+    if cap_len < target_cap_len - 0.3:
+        lo_w, hi_w = width, width * 1.45
+        for _ in range(18):
+            mid_w = (lo_w + hi_w) / 2
+            _, _, cur_len = _build_cap(cap_h, mid_w)
+            if cur_len < target_cap_len:
+                lo_w = mid_w
+            else:
+                hi_w = mid_w
+            width = mid_w
+        back_cap, front_cap, cap_len = _build_cap(cap_h, width)
+
+    sleeve_len = _sleeve_length_cm(m_work, spec)
+    under_len = max(12.0, sleeve_len - cap_h)
+    cx = width / 2
+
     left_ua = (0.0, cap_h)
     right_ua = (width, cap_h)
     crown = (cx, 0.0)
-
-    # Окат: слева доля спинки, справа — переда
-    back_cap = cubic_bezier(
-        left_ua,
-        (cx * 0.22, cap_h * 0.58),
-        (cx * (0.35 + 0.25 * back_share), cap_h * 0.14),
-        crown,
-        n=24,
-    )
-    front_cap = cubic_bezier(
-        crown,
-        (cx + (width - cx) * (0.35 + 0.2 * front_share), cap_h * 0.14),
-        (cx + (width - cx) * 0.78, cap_h * 0.58),
-        right_ua,
-        n=24,
-    )
-
-    cap_len = polyline_length(back_cap) + polyline_length(front_cap[1:])
 
     hem_w = width * 0.72
     hem_left = (cx - hem_w / 2, cap_h + under_len)

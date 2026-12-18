@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Sequence
 
 import numpy as np
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 
@@ -77,8 +77,12 @@ def apply_seam_allowance(
     allowance_cm: float,
     *,
     join_style: int = 2,
+    fold_on_x0: bool = False,
 ) -> list[Point]:
-    """Offset closed outline outward using shapely.buffer (cm)."""
+    """Offset closed outline outward using shapely.buffer (cm).
+
+    Если `fold_on_x0=True`, срез по линии сгиба `x = 0` остаётся без припуска.
+    """
     if allowance_cm <= 0:
         return list(outline)
     ring = close_ring(outline)
@@ -90,15 +94,28 @@ def apply_seam_allowance(
         if buffered.is_empty:
             return list(outline)
         if buffered.geom_type == "Polygon":
-            return [(float(x), float(y)) for x, y in buffered.exterior.coords]
-        return list(outline)
+            geom = buffered
+        else:
+            return list(outline)
+    else:
+        buffered = poly.buffer(allowance_cm, join_style=join_style, cap_style=1)
+        if buffered.is_empty:
+            return list(outline)
+        geom = buffered
+        if geom.geom_type == "MultiPolygon":
+            geom = max(geom.geoms, key=lambda g: g.area)
 
-    buffered = poly.buffer(allowance_cm, join_style=join_style, cap_style=1)
-    if buffered.is_empty:
-        return list(outline)
-    geom = buffered
-    if geom.geom_type == "MultiPolygon":
-        geom = max(geom.geoms, key=lambda g: g.area)
+    if fold_on_x0:
+        minx, miny, maxx, maxy = geom.bounds
+        clipped = geom.intersection(
+            box(0.0, miny - 1.0, max(maxx, 0.0) + 1.0, maxy + 1.0)
+        )
+        if not clipped.is_empty:
+            if clipped.geom_type == "MultiPolygon":
+                clipped = max(clipped.geoms, key=lambda g: g.area)
+            if clipped.geom_type == "Polygon":
+                geom = clipped
+
     return [(float(x), float(y)) for x, y in geom.exterior.coords]
 
 
