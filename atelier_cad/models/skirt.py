@@ -35,13 +35,18 @@ def draft_skirt(
     if length < hip_depth + 5:
         hip_depth = max(10.0, length * 0.35)
 
-    # Dart distribution: ~2 darts on back, 1–2 on front (total intake)
-    # Panel is half of half-circumference (quarter of body) for CF/CB cut-on-fold style:
-    # We draft full front (CF to side) and full back (CB to side) = half of garment each.
-    front_waist = waist_half / 2
-    back_waist = waist_half / 2
+    # Классическое распределение ЕМКО с симметричным боковым швом:
+    # боковая вытачка = 45% (по 22.5% на перед и спинку), остаток — в вытачки
+    # (спинка чуть глубже переда на 0.5 см за счёт смещения бокового шва)
+    total_diff = max(0.0, hip_half - waist_half)
+    side_half = total_diff * 0.225
     front_hip = hip_half / 2
     back_hip = hip_half / 2
+    side_shift = min(0.5, total_diff * 0.08)
+    front_waist = waist_half / 2 + side_shift
+    back_waist = waist_half / 2 - side_shift
+    front_dart = max(0.0, (front_hip - side_half) - front_waist)
+    back_dart = max(0.0, (back_hip - side_half) - back_waist)
 
     flare = 0.0
     if spec.garment_type == GarmentType.SKIRT_A_LINE or spec.silhouette.value == "a_line":
@@ -57,8 +62,8 @@ def draft_skirt(
         length=length,
         hip_depth=hip_depth,
         flare=flare,
-        dart_intake=max(0.0, front_hip - front_waist) * 0.55,
-        dart_from_cf=front_waist * 0.45,
+        dart_intake=front_dart,
+        dart_from_cf=(front_waist + front_dart) * 0.45,
         center_label="СН (сгиб)",
         seam=seam,
         hem=hem,
@@ -69,13 +74,13 @@ def draft_skirt(
         hip_w=back_hip,
         length=length,
         hip_depth=hip_depth,
-        flare=flare * 0.9,
-        dart_intake=max(0.0, back_hip - back_waist) * 0.7,
-        dart_from_cf=back_waist * 0.4,
+        flare=flare,
+        dart_intake=back_dart,
+        dart_from_cf=(back_waist + back_dart) * 0.42,
         center_label="СС (сгиб)",
         seam=seam,
         hem=hem,
-        two_darts=True,
+        two_darts=back_dart >= 3.2,
     )
     return [front, back]
 
@@ -95,9 +100,11 @@ def _half_panel(
     hem: float,
     two_darts: bool = False,
 ) -> PatternPiece:
-    # Sew net (finished) outline: CF/CB at x=0, side at +width
-    # Waist line y=0, hem y=length
-    side_waist = waist_w
+    # Готовый контур: CF/CB на x=0 (сгиб без припуска), бок в +x.
+    # Раствор вытачки ДОБАВЛЯЕТСЯ к ширине по талии, чтобы после стачивания
+    # вытачек получить ровно waist_w.
+    applied_dart = dart_intake if dart_intake > 0.4 else 0.0
+    side_waist = waist_w + applied_dart
     side_hip = hip_w + flare * 0.15
     side_hem = hip_w + flare
 
@@ -110,15 +117,15 @@ def _half_panel(
     ]
 
     darts: list[list[tuple[float, float]]] = []
-    if dart_intake > 0.4:
+    if applied_dart > 0.0:
         if two_darts:
-            half = dart_intake / 2
-            for offset in (dart_from_cf * 0.7, dart_from_cf * 1.35):
+            half = applied_dart / 2
+            for offset in (dart_from_cf * 0.72, dart_from_cf * 1.32):
                 darts.append(_waist_dart(offset, half, depth=11.0))
         else:
-            darts.append(_waist_dart(dart_from_cf, dart_intake, depth=10.0))
+            darts.append(_waist_dart(dart_from_cf, applied_dart, depth=10.0))
 
-    cut = apply_seam_allowance(sew, seam)
+    cut = apply_seam_allowance(sew, seam, fold_on_x0=True)
     # Extend hem allowance beyond buffer: push bottom points of cut down by (hem - seam)
     # apply_seam_allowance already offsets all sides by seam; add extra hem if needed
     extra_hem = max(0.0, hem - seam)

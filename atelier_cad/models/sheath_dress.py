@@ -101,8 +101,8 @@ def _draft_back(m: Measurements, grid: dict, opts: FigureOptions, spec: PatternS
     side_val = D["side"] / 2
     waist_x = center_arm - side_val
     hip_excess = (m.OB / 2 + m.Pbed / 2) - W["total"]
-    hip_sh = hip_excess / 2
-    hip_x = waist_x - hip_sh
+    # Ширина по бёдрам от базовой линии груди center_arm (с ПЛЮСОМ при OB > OG)
+    hip_x = center_arm + hip_excess / 2
     hem_x = hip_x  # fitted sheath
 
     sew: list[tuple[float, float]] = []
@@ -110,8 +110,16 @@ def _draft_back(m: Measurements, grid: dict, opts: FigureOptions, spec: PatternS
     sew.append((sh_x, float(sh_y)))
     sew.extend(armscye[1:])
     sew.append((waist_x, L["T"]))
-    sew.append((hip_x, L["B"]))
-    sew.append((hem_x, L["N"]))
+    has_hip_level = L["N"] > L["B"] + 1.0
+    if has_hip_level:
+        sew.append((hip_x, L["B"]))
+        sew.append((hem_x, L["N"]))
+        hip_notch = (hip_x, L["B"])
+    else:
+        ratio = max(0.0, min(1.0, (L["N"] - L["T"]) / max(1.0, L["B"] - L["T"])))
+        hem_x_short = waist_x + (hip_x - waist_x) * ratio
+        sew.append((hem_x_short, L["N"]))
+        hip_notch = (hem_x_short, L["N"])
     sew.append((0.0, L["N"]))
     sew.append((0.0, 0.0))
 
@@ -122,14 +130,27 @@ def _draft_back(m: Measurements, grid: dict, opts: FigureOptions, spec: PatternS
         (d_start + 0.75, float(neck_pts[-1][1] + 8)),
         (d_start + dart_val, float(neck_pts[-1][1] + (d_start - neck_w + dart_val) * np.sin(rad))),
     ]
+    darts_list = [dart]
+    if D["back"] > 0.4:
+        bx = W["back"] * 0.5
+        bh = D["back"] / 2
+        darts_list.append(
+            [
+                (bx, L["T"] - 12.0),
+                (bx - bh, L["T"]),
+                (bx, min(L["N"] - 2.0, L["T"] + 13.0)),
+                (bx + bh, L["T"]),
+                (bx, L["T"] - 12.0),
+            ]
+        )
 
     cut = apply_seam_allowance(sew, spec.seam_allowance_cm)
     return PatternPiece(
         name="Спинка платья",
         cut_outline=cut,
         sew_outline=sew,
-        darts=[dart],
-        notches=[(center_arm, L["G"]), (waist_x, L["T"]), (hip_x, L["B"])],
+        darts=darts_list,
+        notches=[(center_arm, L["G"]), (waist_x, L["T"]), hip_notch],
         grainline=((1.5, 2.0), (1.5, L["N"] - 2.0)),
         labels=[((W["back"] * 0.35, L["T"]), "Спинка"), ((0.6, 2.0), "СС")],
         seam_allowance_cm=spec.seam_allowance_cm,
@@ -200,7 +221,8 @@ def _draft_front(m: Measurements, grid: dict, opts: FigureOptions, spec: Pattern
     side_val = D["side"] / 2
     waist_x = front_w - side_val
     hip_excess = (m.OB / 2 + m.Pbed / 2) - W["total"]
-    hip_x = waist_x - hip_excess / 2
+    # Ширина по бёдрам от базовой линии груди front_w (с ПЛЮСОМ при OB > OG)
+    hip_x = front_w + hip_excess / 2
     hem_x = hip_x
 
     sew: list[tuple[float, float]] = []
@@ -208,37 +230,61 @@ def _draft_front(m: Measurements, grid: dict, opts: FigureOptions, spec: Pattern
     sew.append((float(sh_x), float(sh_y)))
     sew.extend([(float(x), float(y)) for x, y in armscye[1:]])
     sew.append((waist_x, L["T"]))
-    sew.append((hip_x, L["B"]))
-    sew.append((hem_x, L["N"]))
+    has_hip_level = L["N"] > L["B"] + 1.0
+    if has_hip_level:
+        sew.append((hip_x, L["B"]))
+        sew.append((hem_x, L["N"]))
+        hip_notch_raw = (hip_x, L["B"])
+    else:
+        ratio = max(0.0, min(1.0, (L["N"] - L["T"]) / max(1.0, L["B"] - L["T"])))
+        hem_x_short = waist_x + (hip_x - waist_x) * ratio
+        sew.append((hem_x_short, L["N"]))
+        hip_notch_raw = (hem_x_short, L["N"])
     sew.append((0.0, L["N"]))
     sew.append((0.0, start_y))
 
-    # Bust dart toward apex
-    apex_x = m.Cg
+    # Нагрудная вытачка с выходом точно в боковой шов на уровне apex_y
+    apex_x = min(m.Cg, front_w - 3.5)
     apex_y = start_y + m.Vg
     bust_dart = Misc["bust_dart"]
+    # Интерполируем X бокового шва между проймой (front_w, L["G"]) и талией (waist_x, L["T"])
+    t_side = max(0.0, min(1.0, (apex_y - L["G"]) / max(1.0, L["T"] - L["G"])))
+    side_x_at_bust = front_w + (waist_x - front_w) * t_side
     dart = [
-        (apex_x + 4.0, apex_y - bust_dart / 2),
+        (side_x_at_bust, apex_y - bust_dart / 2),
         (apex_x, apex_y),
-        (apex_x + 4.0, apex_y + bust_dart / 2),
+        (side_x_at_bust, apex_y + bust_dart / 2),
     ]
+    raw_darts = [dart]
+    if D["front"] > 0.4:
+        fh = D["front"] / 2
+        raw_darts.append(
+            [
+                (apex_x, min(L["T"] - 3.0, apex_y + 3.0)),
+                (apex_x - fh, L["T"]),
+                (apex_x, min(L["N"] - 2.0, L["T"] + 11.0)),
+                (apex_x + fh, L["T"]),
+                (apex_x, min(L["T"] - 3.0, apex_y + 3.0)),
+            ]
+        )
 
     # Shift so min Y = 0 for layout friendliness
     min_y = min(y for _, y in sew)
     sew_shifted = [(x, y - min_y) for x, y in sew]
-    dart_s = [(x, y - min_y) for x, y in dart]
+    darts_shifted = [[(x, y - min_y) for x, y in d] for d in raw_darts]
     apex_y_s = apex_y - min_y
 
-    cut = apply_seam_allowance(sew_shifted, spec.seam_allowance_cm)
+    # Середина переда СН — со сгибом, без припуска по x=0
+    cut = apply_seam_allowance(sew_shifted, spec.seam_allowance_cm, fold_on_x0=True)
     return PatternPiece(
         name="Перед платья",
         cut_outline=cut,
         sew_outline=sew_shifted,
-        darts=[dart_s],
+        darts=darts_shifted,
         notches=[
             (front_w, L["G"] - min_y),
             (waist_x, L["T"] - min_y),
-            (hip_x, L["B"] - min_y),
+            (hip_notch_raw[0], hip_notch_raw[1] - min_y),
         ],
         grainline=((1.5, 2.0), (1.5, L["N"] - min_y - 2.0)),
         labels=[

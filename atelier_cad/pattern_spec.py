@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
@@ -154,6 +154,27 @@ class PatternSpec(BaseModel):
                     "pieces",
                     [PieceSpec(role=PieceRole.SLEEVE, name_ru="Рукав втачной", qty=2)],
                 )
+
+        if self.garment_type == GarmentType.T_SHIRT:
+            if self.neckline == Neckline.NONE:
+                object.__setattr__(self, "neckline", Neckline.ROUND)
+            if self.sleeve == SleeveStyle.NONE:
+                object.__setattr__(self, "sleeve", SleeveStyle.SHORT)
+            if self.silhouette == Silhouette.STRAIGHT:
+                object.__setattr__(self, "silhouette", Silhouette.RELAXED)
+            if not self.pieces:
+                pieces = [
+                    PieceSpec(role=PieceRole.FRONT, name_ru="Перед футболки", qty=1),
+                    PieceSpec(role=PieceRole.BACK, name_ru="Спинка футболки", qty=1),
+                ]
+                if self.sleeve != SleeveStyle.NONE:
+                    pieces.append(
+                        PieceSpec(role=PieceRole.SLEEVE, name_ru="Рукав футболки", qty=2)
+                    )
+                object.__setattr__(self, "pieces", pieces)
+            # Knit-friendly hem default if still dress-like 4 cm
+            if self.hem_allowance_cm > 3.5:
+                object.__setattr__(self, "hem_allowance_cm", 2.5)
         return self
 
     def to_public_dict(self) -> dict[str, Any]:
@@ -234,6 +255,135 @@ def preset_dress_sheath_with_sleeve() -> PatternSpec:
     )
 
 
+def preset_t_shirt() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.T_SHIRT,
+        silhouette=Silhouette.RELAXED,
+        length=LengthPreset.ABOVE_KNEE,
+        length_cm=62.0,
+        neckline=Neckline.ROUND,
+        sleeve=SleeveStyle.SHORT,
+        ease=EaseSpec(bust_cm=8.0, waist_cm=10.0, hip_cm=8.0),
+        seam_allowance_cm=1.0,
+        hem_allowance_cm=2.5,
+        source="preset",
+        notes="Футболка свободная, круглая горловина, короткий рукав",
+    )
+
+
+def preset_t_shirt_long_sleeve() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.T_SHIRT,
+        silhouette=Silhouette.RELAXED,
+        length=LengthPreset.ABOVE_KNEE,
+        length_cm=62.0,
+        neckline=Neckline.ROUND,
+        sleeve=SleeveStyle.LONG,
+        ease=EaseSpec(bust_cm=8.0, waist_cm=10.0, hip_cm=8.0),
+        seam_allowance_cm=1.0,
+        hem_allowance_cm=2.5,
+        source="preset",
+        notes="Футболка свободная, длинный рукав",
+    )
+
+
+def preset_dress_sheath_v_knee() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.DRESS_SHEATH,
+        silhouette=Silhouette.FITTED,
+        length=LengthPreset.KNEE,
+        neckline=Neckline.V,
+        sleeve=SleeveStyle.NONE,
+        ease=EaseSpec(bust_cm=3.0, waist_cm=2.0, hip_cm=2.0),
+        source="preset",
+        notes="Платье-футляр до колена, V-горловина",
+    )
+
+
+def preset_dress_sheath_boat_maxi() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.DRESS_SHEATH,
+        silhouette=Silhouette.FITTED,
+        length=LengthPreset.MAXI,
+        neckline=Neckline.BOAT,
+        sleeve=SleeveStyle.NONE,
+        ease=EaseSpec(bust_cm=3.0, waist_cm=2.0, hip_cm=2.0),
+        source="preset",
+        notes="Платье-футляр макси, лодочка",
+    )
+
+
+def preset_dress_sheath_short_sleeve() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.DRESS_SHEATH,
+        silhouette=Silhouette.FITTED,
+        length=LengthPreset.MIDI,
+        neckline=Neckline.ROUND,
+        sleeve=SleeveStyle.SHORT,
+        ease=EaseSpec(bust_cm=3.0, waist_cm=2.0, hip_cm=2.0),
+        source="preset",
+        notes="Платье-футляр миди + короткий рукав",
+    )
+
+
+def preset_sleeve_set_in_short() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.SLEEVE_SET_IN,
+        silhouette=Silhouette.SEMI,
+        length=LengthPreset.CUSTOM,
+        length_cm=28.0,
+        neckline=Neckline.NONE,
+        sleeve=SleeveStyle.SHORT,
+        ease=EaseSpec(bust_cm=3.0),
+        source="preset",
+        notes="Втачной рукав короткий (отдельная деталь)",
+    )
+
+
+def preset_sleeve_set_in_three_quarter() -> PatternSpec:
+    return PatternSpec(
+        garment_type=GarmentType.SLEEVE_SET_IN,
+        silhouette=Silhouette.SEMI,
+        length=LengthPreset.CUSTOM,
+        length_cm=45.0,
+        neckline=Neckline.NONE,
+        sleeve=SleeveStyle.THREE_QUARTER,
+        ease=EaseSpec(bust_cm=3.0),
+        source="preset",
+        notes="Втачной рукав 3/4 (отдельная деталь)",
+    )
+
+
+# Каталог для UI: подпись → фабрика PatternSpec (без аргументов).
+MODEL_PRESET_CATALOG: dict[str, Callable[[], PatternSpec]] = {
+    "Юбка прямая · мини": lambda: preset_skirt_straight(length=LengthPreset.MINI),
+    "Юбка прямая · миди": lambda: preset_skirt_straight(length=LengthPreset.MIDI),
+    "Юбка прямая · макси": lambda: preset_skirt_straight(length=LengthPreset.MAXI),
+    "Юбка-трапеция · мини": lambda: preset_skirt_a_line(length=LengthPreset.MINI),
+    "Юбка-трапеция · миди": lambda: preset_skirt_a_line(length=LengthPreset.MIDI),
+    "Юбка-трапеция · макси": lambda: preset_skirt_a_line(length=LengthPreset.MAXI),
+    "Платье-футляр · лодочка · миди": preset_dress_sheath_boat_midi,
+    "Платье-футляр · лодочка · макси": preset_dress_sheath_boat_maxi,
+    "Платье-футляр · V · до колена": preset_dress_sheath_v_knee,
+    "Платье-футляр · круглый вырез + короткий рукав": preset_dress_sheath_short_sleeve,
+    "Платье-футляр · круглый вырез + длинный рукав": preset_dress_sheath_with_sleeve,
+    "Рукав втачной · короткий": preset_sleeve_set_in_short,
+    "Рукав втачной · 3/4": preset_sleeve_set_in_three_quarter,
+    "Рукав втачной · длинный": preset_sleeve_set_in_long,
+    "Футболка · короткий рукав": preset_t_shirt,
+    "Футболка · длинный рукав": preset_t_shirt_long_sleeve,
+}
+
+DEFAULT_MODEL_PRESET_LABEL = "Юбка прямая · миди"
+
+
+def build_preset_by_label(label: str) -> PatternSpec:
+    factory = MODEL_PRESET_CATALOG.get(label)
+    if factory is None:
+        raise PatternSpecError(f"Неизвестный пресет модели: {label}")
+    return factory()
+
+
 LENGTH_CM_DEFAULTS: dict[LengthPreset, float] = {
     LengthPreset.MINI: 40.0,
     LengthPreset.ABOVE_KNEE: 50.0,
@@ -243,6 +393,13 @@ LENGTH_CM_DEFAULTS: dict[LengthPreset, float] = {
     LengthPreset.MAXI: 110.0,
     LengthPreset.CUSTOM: 70.0,
 }
+
+
+def suggested_di_cm(spec: PatternSpec) -> float:
+    """ДИ для UI при выборе PatternSpec (без учёта текущего DI)."""
+    if spec.length_cm is not None:
+        return float(spec.length_cm)
+    return float(LENGTH_CM_DEFAULTS.get(spec.length, 70.0))
 
 
 def resolve_length_cm(spec: PatternSpec, fallback_di: float | None = None) -> float:
